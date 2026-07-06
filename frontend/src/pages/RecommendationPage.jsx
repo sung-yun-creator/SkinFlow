@@ -672,6 +672,12 @@ function RecommendationPage() {
   if (recommendationFocus) dietGuideSearchParams.set("focus", recommendationFocus);
   const dietGuideQueryString = dietGuideSearchParams.toString();
   const dietGuidePath = dietGuideQueryString ? `/diet-guide?${dietGuideQueryString}` : "/diet-guide";
+  const analysisReportSearchParams = new URLSearchParams();
+  if (analysisId) analysisReportSearchParams.set("analysisId", analysisId);
+  const analysisReportQueryString = analysisReportSearchParams.toString();
+  const analysisReportPath = analysisReportQueryString
+    ? `/history?${analysisReportQueryString}`
+    : "/history";
   const analysisContextMeta = getAnalysisContextMeta(productSummary || ingredientSummary, analysisId);
 
   // 아래 JSX는 추천 기준 요약, 성분 카드, 제품 카드, 추천 이유 안내를 화면에 그립니다.
@@ -1628,7 +1634,7 @@ function RecommendationPage() {
               <Button to={dietGuidePath} size="lg">
                 식습관 가이드 보기 <Leaf size={18} />
               </Button>
-              <Button to="/history" variant="secondary" size="lg">
+              <Button to={analysisReportPath} variant="secondary" size="lg">
                 분석 이력 다시보기
               </Button>
             </div>

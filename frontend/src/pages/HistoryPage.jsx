@@ -4,7 +4,7 @@
 // 주석은 코드 흐름 이해를 돕기 위한 설명이며 실제 동작에는 영향을 주지 않습니다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
   CalendarDays,
@@ -640,6 +640,8 @@ function filterHistoryRecords(records, keyword) {
  // 분석 이력 화면 전체를 담당하는 React 컴포넌트입니다.
 
 function HistoryPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedHistoryAnalysisId = String(searchParams.get("analysisId") || "").trim();
   // 이력 목록, 그래프 데이터, 상세 선택 상태, LLM 리포트 상태, 검색어, 로딩/에러 상태를 나눠서 관리합니다.
   const [historyData, setHistoryData] = useState(defaultHistoryData);
   const [scoreTrendData, setScoreTrendData] = useState(defaultScoreTrendData);
@@ -658,6 +660,7 @@ function HistoryPage() {
   const detailDialogRef = useRef(null);
   const detailTriggerRef = useRef(null);
   const detailRequestIdRef = useRef(0);
+  const autoOpenedAnalysisIdRef = useRef("");
   const printCleanupRef = useRef(null);
 
   // 페이지 진입 시 이력 목록과 score-trends 그래프 데이터를 함께 불러옵니다.
@@ -962,6 +965,20 @@ function HistoryPage() {
   }
    // 상세 영역의 지표 이름을 화면용 라벨로 바꿉니다.
 
+  useEffect(() => {
+    if (!requestedHistoryAnalysisId) {
+      autoOpenedAnalysisIdRef.current = "";
+      return;
+    }
+
+    if (autoOpenedAnalysisIdRef.current === requestedHistoryAnalysisId) {
+      return;
+    }
+
+    autoOpenedAnalysisIdRef.current = requestedHistoryAnalysisId;
+    handleDetailClick(requestedHistoryAnalysisId, null);
+  }, [requestedHistoryAnalysisId]);
+
   function getHistoryDetailMetricLabel(metric) {
     return (
       metric?.name ||
@@ -1065,11 +1082,16 @@ function HistoryPage() {
   }
   const handleCloseDetail = useCallback(() => {
     clearSelectedDetailState();
+    setSearchParams((currentParams) => {
+      const nextParams = new URLSearchParams(currentParams);
+      nextParams.delete("analysisId");
+      return nextParams;
+    }, { replace: true });
 
     window.requestAnimationFrame(() => {
       detailTriggerRef.current?.focus();
     });
-  }, [clearSelectedDetailState]);
+  }, [clearSelectedDetailState, setSearchParams]);
 
   function handlePrintDetail() {
     if (!visibleSelectedDetail) return;

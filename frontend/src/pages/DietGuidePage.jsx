@@ -408,11 +408,17 @@ function DietGuidePage() {
   const recommendationPath = recommendationQueryString
     ? `/recommendations?${recommendationQueryString}`
     : "/recommendations";
+  const analysisReportSearchParams = new URLSearchParams();
+  if (analysisId) analysisReportSearchParams.set("analysisId", analysisId);
+  const analysisReportQueryString = analysisReportSearchParams.toString();
+  const analysisReportPath = analysisReportQueryString
+    ? `/history?${analysisReportQueryString}`
+    : "/history";
   const primaryAction = isAnalysisBasedGuide
     ? { to: recommendationPath, label: "추천 화면으로 이동" }
     : { to: "/analysis/capture", label: "피부 분석 시작하기" };
   const secondaryAction = isAnalysisBasedGuide
-    ? { to: "/history", label: "분석 이력 다시보기" }
+    ? { to: analysisReportPath, label: "분석 이력 다시보기" }
     : { to: recommendationPath, label: "추천 확인" };
   const flowSourceLabel = isSelectedAnalysisGuide
     ? "선택한 분석 이력 기반"
