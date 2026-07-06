@@ -22,6 +22,7 @@ import {
   getScoreGradeLabel,
   isCompletedAnalysisResult,
 } from "../utils/analysisStatus";
+import { safeCareText } from "../utils/safeCareText";
   // 분석 진행 화면에서 저장한 최신 분석 결과를 꺼내기 위한 localStorage 키입니다.
 
 
@@ -265,7 +266,7 @@ function buildAiSummary({ analysisResult, metricCards, hasDisplayableMetrics, is
   return {
     title: "AI 분석 요약",
     lead: analysisResult?.summary && analysisResult.summary.length > 35
-      ? analysisResult.summary
+      ? safeCareText(analysisResult.summary)
       : leadMap[totalLabel] || "분석 결과를 기준으로 관리 방향을 정리했습니다.",
     points,
   };

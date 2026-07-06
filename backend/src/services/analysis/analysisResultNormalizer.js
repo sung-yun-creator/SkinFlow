@@ -121,11 +121,9 @@ function buildProfileSummary({ totalScore, metrics, scoreGrade }, userProfile = 
     const careLabel = getMetricCareLabel(careMetric);
     const careAdvice = getMetricCareAdvice(careMetric);
 
-    if (profileLabel) {
-        return `${profileLabel} 기준 피부 점수는 ${scoreLabel}, ${gradeLabel}입니다. ${careLabel} 점수가 낮아 ${careAdvice}`;
-    }
+    const profileReference = profileLabel ? ` (${profileLabel} 기준 참고)` : '';
 
-    return `현재 피부 점수는 ${scoreLabel}, ${gradeLabel}입니다. ${careLabel} 점수가 낮아 ${careAdvice}`;
+    return `현재 피부 점수는 ${scoreLabel}, ${gradeLabel}입니다.${profileReference} ${careLabel} 점수가 낮아 ${careAdvice}`;
 }
 function normalizeMetric(code, label, source) {
     if (source === null || source === undefined || source === '') {

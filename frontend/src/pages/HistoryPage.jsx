@@ -3617,7 +3617,7 @@ function HistoryPage() {
 
                       <div className="sf-record-content">
                         <small>{formatDate(getRecordDate(record))}</small>
-                        <strong>{record.summary || "피부 분석 기록"}</strong>
+                        <strong>{safeCareText(record.summary) || "피부 분석 기록"}</strong>
                         <p>
                           {canShowRecordScore
                             ? `색소침착 ${getMetricScore(record.metrics, "색소")} · 주름 ${getMetricScore(record.metrics, "주름")}`
@@ -3853,7 +3853,10 @@ function HistoryPage() {
                       <span>연결된 추천</span>
                       <strong>추천 화면에서 이어서 확인할 수 있어요</strong>
                     </div>
-                    <p>{visibleSelectedDetail.statusDescription || visibleSelectedDetail.summary || "상세 분석 설명이 없습니다."}</p>
+                    <p>
+                      {safeCareText(visibleSelectedDetail.statusDescription || visibleSelectedDetail.summary) ||
+                        "상세 분석 설명이 없습니다."}
+                    </p>
                     <div className="sf-detail-recommend-chips">
                       {getHistoryDetailRecommendationItems(visibleSelectedDetail.recommendations).map((item) => (
                         <span key={item}>{item}</span>
