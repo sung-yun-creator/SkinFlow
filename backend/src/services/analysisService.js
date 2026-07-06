@@ -3,6 +3,7 @@ const userRepository = require('../repositories/userRepository');
 const { deleteStoredImage, savePrivacyImage } = require('./analysisImageStorageService');
 const { analyzeSkin, extractRoi } = require('./analysis/analysisAiClient');
 const { normalizeAnalysisResult } = require('./analysis/analysisResultNormalizer');
+const { scheduleLlmReportWarmup } = require('./llmReportService');
 
 // 분석 service는 AI 서버 호출, 결과 정규화, DB 저장 여부 판단을 담당합니다.
 function toStoredRois(roiResult) {
@@ -77,6 +78,7 @@ async function analyzeAndSaveSkin(userId, file) {
 
     try {
         const savedAnalysis = await analysisRepository.createAnalysisWithMetrics(userId, normalized, storedImage);
+        scheduleLlmReportWarmup(userId, savedAnalysis.analysisId);
 
         return {
             saved: true,

@@ -1182,17 +1182,25 @@ function RecommendationPage() {
         }
 
         .sf-product-card {
-          grid-template-columns: 64px minmax(0, 1fr) auto;
+          grid-template-columns: minmax(0, 1fr) minmax(104px, 128px);
+          grid-template-areas:
+            "main score"
+            "main visual";
           align-items: start;
+          min-height: 184px;
+          padding: 18px;
         }
 
         .sf-product-visual {
-          width: 64px;
-          height: 64px;
-          min-width: 64px;
-          min-height: 64px;
+          grid-area: visual;
+          justify-self: end;
+          align-self: end;
+          width: 112px;
+          height: 112px;
+          min-width: 112px;
+          min-height: 112px;
           overflow: hidden;
-          border-radius: 20px;
+          border-radius: 18px;
           display: grid;
           place-items: center;
           color: #167d7f;
@@ -1200,7 +1208,7 @@ function RecommendationPage() {
             radial-gradient(circle at 30% 18%, rgba(22, 125, 127, 0.14), transparent 34%),
             linear-gradient(135deg, #f8fafc 0%, #ffffff 48%, #ecfeff 100%);
           border: 1px solid rgba(226, 232, 240, 0.92);
-          box-shadow: 0 10px 24px rgba(15, 23, 42, 0.055);
+          box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
         }
 
         .sf-product-visual img {
@@ -1247,6 +1255,11 @@ function RecommendationPage() {
         .sf-ingredient-main,
         .sf-product-main {
           min-width: 0;
+        }
+
+        .sf-product-main {
+          grid-area: main;
+          align-self: stretch;
         }
 
         .sf-ingredient-main h3,
@@ -1336,6 +1349,8 @@ function RecommendationPage() {
         }
 
         .sf-match-score {
+          grid-area: score;
+          justify-self: end;
           display: inline-flex;
           flex-direction: column;
           align-items: flex-end;
@@ -1573,28 +1588,28 @@ function RecommendationPage() {
             height: 10px;
           }
 
-          .sf-ingredient-card,
-          .sf-product-card {
+          .sf-ingredient-card {
             grid-template-columns: 48px minmax(0, 1fr);
             min-height: auto;
           }
 
           .sf-product-card {
-            grid-template-columns: 56px minmax(0, 1fr);
+            grid-template-columns: minmax(0, 1fr) 90px;
+            min-height: 168px;
+            padding: 16px;
           }
 
           .sf-product-visual {
-            width: 56px;
-            height: 56px;
-            min-width: 56px;
-            min-height: 56px;
-            border-radius: 18px;
+            width: 86px;
+            height: 86px;
+            min-width: 86px;
+            min-height: 86px;
+            border-radius: 16px;
           }
 
           .sf-match-score {
-            grid-column: 2;
-            align-items: flex-start;
-            text-align: left;
+            align-items: flex-end;
+            text-align: right;
             padding-top: 2px;
           }
 

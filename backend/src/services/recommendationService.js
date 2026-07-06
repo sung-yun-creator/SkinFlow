@@ -6,6 +6,7 @@ const {
     buildStoredProductRecommendations,
 } = require('./recommendation/productRecommendationService');
 const {
+    buildDietScoreProfile,
     buildDefaultDietGuideResponse,
     buildPersonalizedDietChecks,
     buildPersonalizedDietGuides,
@@ -111,6 +112,7 @@ async function getDietGuideRecommendations(userId, options = {}) {
     const personalizedGuides = buildPersonalizedDietGuides(focusedAnalysis, ingredientResult.ingredients);
     const personalizedRoutines = buildPersonalizedDietRoutines(focusedAnalysis, ingredientResult.ingredients);
     const personalizedChecks = buildPersonalizedDietChecks(focusedAnalysis, ingredientResult.ingredients);
+    const dietScoreProfile = buildDietScoreProfile(focusedAnalysis);
     let dietGuides = await recommendationRepository.findDietGuidesByAnalysisId(latestAnalysisId);
 
     // 사용자가 직접 선택한 focus 결과는 DB에 저장하지 않고, 자동 추천일 때만 기본 식습관 가이드를 저장합니다.
@@ -127,6 +129,9 @@ async function getDietGuideRecommendations(userId, options = {}) {
             analysisId: latestAnalysisId,
             analyzedAt: latestAnalysis.analysis.analyzed_at || latestAnalysis.analysis.created_at || null,
             totalScore: toNumber(latestAnalysis.analysis.total_skin_score),
+            gradeName: dietScoreProfile.gradeName,
+            scoreBand: dietScoreProfile.scoreBand,
+            scoreBandCode: dietScoreProfile.scoreBandCode,
             guideSource: options.focus ? 'manual_focus' : 'personalized',
             guideCount: personalizedGuides.length,
             focusMetric: ingredientResult.summary.focusMetric || null,
@@ -134,6 +139,7 @@ async function getDietGuideRecommendations(userId, options = {}) {
             selectedMetricCode: ingredientResult.summary.selectedMetricCode,
             selectedMetricName: ingredientResult.summary.selectedMetricName,
             recommendationMode: options.focus ? 'manual' : 'auto',
+            recommendationReason: dietScoreProfile.summaryReason,
             recommendedIngredients: ingredientResult.ingredients.slice(0, 3).map((ingredient) => ingredient.name),
             message: options.focus
                 ? `${ingredientResult.summary.selectedMetricName || getMetricMeta(options.focus).name} 지표를 선택해 식습관 가이드를 추천했습니다.`

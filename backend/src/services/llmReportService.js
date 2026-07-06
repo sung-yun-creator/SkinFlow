@@ -9,8 +9,14 @@ const {
 } = require('./llmReport/llmReportFormatter');
 const { requestGeminiReport } = require('./llmReport/llmReportGeminiClient');
 
+const inFlightReports = new Map();
+
+function getReportTaskKey(userId, analysisId) {
+    return `${userId}:${analysisId}`;
+}
+
 // LLM 리포트 service는 분석/추천 스냅샷을 짧은 JSON 리포트로 생성하거나 재사용합니다.
-async function getOrCreateLlmReport(userId, analysisId) {
+async function createLlmReport(userId, analysisId) {
     // 이미 저장된 리포트가 있으면 API 비용 없이 DB 결과를 바로 반환합니다.
     const existing = await llmReportRepository.findReportByAnalysisId(userId, analysisId);
 
@@ -65,6 +71,42 @@ async function getOrCreateLlmReport(userId, analysisId) {
     return toReportResponse(created, 'generated');
 }
 
+async function getOrCreateLlmReport(userId, analysisId) {
+    const taskKey = getReportTaskKey(userId, analysisId);
+    const runningTask = inFlightReports.get(taskKey);
+
+    if (runningTask) {
+        return runningTask;
+    }
+
+    const task = createLlmReport(userId, analysisId)
+        .finally(() => {
+            inFlightReports.delete(taskKey);
+        });
+
+    inFlightReports.set(taskKey, task);
+
+    return task;
+}
+
+function scheduleLlmReportWarmup(userId, analysisId) {
+    if (!userId || !analysisId) {
+        return;
+    }
+
+    setImmediate(() => {
+        getOrCreateLlmReport(userId, analysisId).catch((error) => {
+            console.error('상세 리포트 사전 생성 실패:', {
+                userId,
+                analysisId,
+                message: error.message,
+                code: error.code,
+            });
+        });
+    });
+}
+
 module.exports = {
     getOrCreateLlmReport,
+    scheduleLlmReportWarmup,
 };
