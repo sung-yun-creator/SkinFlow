@@ -287,12 +287,12 @@ function DashboardPage() {
       : "분석 후 표시";
 
   const primaryAction = canShowLatestAnalysis
-    ? { to: "/recommendations", label: "맞춤 추천 확인" }
+    ? { to: "/analysis/capture", label: "새 분석 시작" }
     : { to: "/analysis/capture", label: "첫 분석 시작" };
   const secondaryAction = dashboardError
     ? { to: "/login", label: "로그인 확인" }
     : canShowLatestAnalysis
-      ? { to: "/analysis/capture", label: "새 분석 시작" }
+      ? { to: "/recommendations", label: "맞춤 추천 확인" }
       : { to: "/history", label: "분석 이력 보기" };
   const heroEyebrow = canShowLatestAnalysis
     ? "최근 분석 기반 대시보드"

@@ -294,6 +294,13 @@ const emptyResultMessages = {
 
 const nextCards = [
   {
+    icon: History,
+    title: "분석 이력 관리",
+    description: "날짜별 분석 결과와 변화 흐름을 다시 확인합니다.",
+    to: "/history",
+    badge: "이력",
+  },
+  {
     icon: Sparkles,
     title: "기능성 성분 추천",
     description: "색소침착·주름 분석 결과를 기준으로 관리에 참고할 성분을 연결합니다.",
@@ -306,13 +313,6 @@ const nextCards = [
     description: "피부 관리에 참고할 수 있는 오늘의 생활 관리 항목을 확인합니다.",
     to: "/diet-guide",
     badge: "가이드",
-  },
-  {
-    icon: History,
-    title: "분석 이력 관리",
-    description: "날짜별 분석 결과와 변화 흐름을 다시 확인합니다.",
-    to: "/history",
-    badge: "이력",
   },
 ];
  // 결과 없음 화면에서 보여줄 주의/안내 항목입니다.
