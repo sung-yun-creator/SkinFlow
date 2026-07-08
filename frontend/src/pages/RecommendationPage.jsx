@@ -28,10 +28,10 @@ import {
 const SHOW_CARE_NOTICE_KEY = "skinflow_show_care_notice";
 // 추천 이유 영역을 기본으로 펼칠지 저장하는 localStorage 키입니다.
 const EXPAND_RECOMMENDATION_REASON_KEY = "skinflow_expand_recommendation_reason";
-const RECOMMENDATION_FOCUS_STORAGE_KEY = "skinflow_recommendation_focus";
+const RECOMMENDATION_FLOW_FOCUS_KEY = "skinflow_recommendation_flow_focus";
 const CHATBOT_QUESTION_EVENT = "skinflow:chatbot-question";
 const RECOMMENDATION_FOCUS_OPTIONS = [
-  { value: "", label: "자동 추천" },
+  { value: "", label: "AI 추천" },
   { value: "pigmentation", label: "색소침착" },
   { value: "wrinkle", label: "주름" },
 ];
@@ -53,27 +53,21 @@ function normalizeRecommendationFocus(value) {
   return value === "pigmentation" || value === "wrinkle" ? value : "";
 }
 
-function readStoredRecommendationFocus() {
-  if (typeof window === "undefined") return "";
-
-  return normalizeRecommendationFocus(window.localStorage.getItem(RECOMMENDATION_FOCUS_STORAGE_KEY));
-}
-
-function writeStoredRecommendationFocus(focus) {
+function writeFlowRecommendationFocus(focus) {
   if (typeof window === "undefined") return;
 
   const safeFocus = normalizeRecommendationFocus(focus);
 
   if (safeFocus) {
-    window.localStorage.setItem(RECOMMENDATION_FOCUS_STORAGE_KEY, safeFocus);
+    window.sessionStorage.setItem(RECOMMENDATION_FLOW_FOCUS_KEY, safeFocus);
     return;
   }
 
-  window.localStorage.removeItem(RECOMMENDATION_FOCUS_STORAGE_KEY);
+  window.sessionStorage.removeItem(RECOMMENDATION_FLOW_FOCUS_KEY);
 }
 
 function getRecommendationFocusLabel(focus) {
-  return RECOMMENDATION_FOCUS_OPTIONS.find((option) => option.value === focus)?.label ?? "자동 추천";
+  return RECOMMENDATION_FOCUS_OPTIONS.find((option) => option.value === focus)?.label ?? "AI 추천";
 }
  // API 에러를 사용자가 이해하기 쉬운 문장으로 바꾸는 함수입니다.
 
@@ -218,7 +212,7 @@ function getRecommendationModeLabel(mode) {
   const normalizedMode = normalizeSourceText(mode);
 
   if (normalizedMode === "manual") return "사용자 선택 기준";
-  if (normalizedMode === "auto") return "자동 추천 기준";
+  if (normalizedMode === "auto") return "AI 추천 기준";
 
   return "";
 }
@@ -472,8 +466,8 @@ function RecommendationPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   // focus는 사용자가 고른 색소침착/주름 기준이며, 값이 없으면 백엔드의 자동 추천 흐름을 사용합니다.
   // analysisId는 히스토리에서 선택한 특정 분석 이력을 추천 API까지 이어 주는 값입니다.
-  const queryRecommendationFocus = normalizeRecommendationFocus(searchParams.get("focus"));
-  const recommendationFocus = queryRecommendationFocus || readStoredRecommendationFocus();
+  const urlRecommendationFocus = normalizeRecommendationFocus(searchParams.get("focus"));
+  const [recommendationFocus, setRecommendationFocus] = useState(urlRecommendationFocus);
   const analysisId = String(searchParams.get("analysisId") || "").trim();
   // 성분 추천과 제품 추천은 각각 API 응답, 로딩, 에러, 추천 기준 정보를 따로 관리합니다.
   const [ingredients, setIngredients] = useState([]);
@@ -488,6 +482,13 @@ function RecommendationPage() {
   const [expandRecommendationReason] = useState(() =>
     readStoredSetting(EXPAND_RECOMMENDATION_REASON_KEY, true)
   );
+
+  useEffect(() => {
+    setRecommendationFocus(urlRecommendationFocus);
+    if (!urlRecommendationFocus) {
+      writeFlowRecommendationFocus("");
+    }
+  }, [urlRecommendationFocus]);
 
   // 두 추천 API를 병렬 호출하고, Promise.allSettled로 한쪽 실패 시에도 다른 영역은 계속 보여줍니다.
   const loadRecommendations = useCallback(async () => {
@@ -539,7 +540,8 @@ function RecommendationPage() {
       nextSearchParams.delete("focus");
     }
 
-    writeStoredRecommendationFocus(safeFocus);
+    writeFlowRecommendationFocus(safeFocus);
+    setRecommendationFocus(safeFocus);
     setSearchParams(nextSearchParams);
   }
 
@@ -672,6 +674,15 @@ function RecommendationPage() {
   if (recommendationFocus) dietGuideSearchParams.set("focus", recommendationFocus);
   const dietGuideQueryString = dietGuideSearchParams.toString();
   const dietGuidePath = dietGuideQueryString ? `/diet-guide?${dietGuideQueryString}` : "/diet-guide";
+  const analysisReportSearchParams = new URLSearchParams();
+  if (analysisId) {
+    analysisReportSearchParams.set("analysisId", analysisId);
+    analysisReportSearchParams.set("open", "report");
+  }
+  const analysisReportQueryString = analysisReportSearchParams.toString();
+  const analysisReportPath = analysisReportQueryString
+    ? `/history?${analysisReportQueryString}`
+    : "/history";
   const analysisContextMeta = getAnalysisContextMeta(productSummary || ingredientSummary, analysisId);
 
   // 아래 JSX는 추천 기준 요약, 성분 카드, 제품 카드, 추천 이유 안내를 화면에 그립니다.
@@ -1176,17 +1187,25 @@ function RecommendationPage() {
         }
 
         .sf-product-card {
-          grid-template-columns: 64px minmax(0, 1fr) auto;
+          grid-template-columns: minmax(0, 1fr) minmax(104px, 128px);
+          grid-template-areas:
+            "main score"
+            "main visual";
           align-items: start;
+          min-height: 184px;
+          padding: 18px;
         }
 
         .sf-product-visual {
-          width: 64px;
-          height: 64px;
-          min-width: 64px;
-          min-height: 64px;
+          grid-area: visual;
+          justify-self: end;
+          align-self: end;
+          width: 112px;
+          height: 112px;
+          min-width: 112px;
+          min-height: 112px;
           overflow: hidden;
-          border-radius: 20px;
+          border-radius: 18px;
           display: grid;
           place-items: center;
           color: #167d7f;
@@ -1194,7 +1213,7 @@ function RecommendationPage() {
             radial-gradient(circle at 30% 18%, rgba(22, 125, 127, 0.14), transparent 34%),
             linear-gradient(135deg, #f8fafc 0%, #ffffff 48%, #ecfeff 100%);
           border: 1px solid rgba(226, 232, 240, 0.92);
-          box-shadow: 0 10px 24px rgba(15, 23, 42, 0.055);
+          box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
         }
 
         .sf-product-visual img {
@@ -1241,6 +1260,11 @@ function RecommendationPage() {
         .sf-ingredient-main,
         .sf-product-main {
           min-width: 0;
+        }
+
+        .sf-product-main {
+          grid-area: main;
+          align-self: stretch;
         }
 
         .sf-ingredient-main h3,
@@ -1330,6 +1354,8 @@ function RecommendationPage() {
         }
 
         .sf-match-score {
+          grid-area: score;
+          justify-self: end;
           display: inline-flex;
           flex-direction: column;
           align-items: flex-end;
@@ -1567,28 +1593,28 @@ function RecommendationPage() {
             height: 10px;
           }
 
-          .sf-ingredient-card,
-          .sf-product-card {
+          .sf-ingredient-card {
             grid-template-columns: 48px minmax(0, 1fr);
             min-height: auto;
           }
 
           .sf-product-card {
-            grid-template-columns: 56px minmax(0, 1fr);
+            grid-template-columns: minmax(0, 1fr) 90px;
+            min-height: 168px;
+            padding: 16px;
           }
 
           .sf-product-visual {
-            width: 56px;
-            height: 56px;
-            min-width: 56px;
-            min-height: 56px;
-            border-radius: 18px;
+            width: 86px;
+            height: 86px;
+            min-width: 86px;
+            min-height: 86px;
+            border-radius: 16px;
           }
 
           .sf-match-score {
-            grid-column: 2;
-            align-items: flex-start;
-            text-align: left;
+            align-items: flex-end;
+            text-align: right;
             padding-top: 2px;
           }
 
@@ -1628,7 +1654,7 @@ function RecommendationPage() {
               <Button to={dietGuidePath} size="lg">
                 식습관 가이드 보기 <Leaf size={18} />
               </Button>
-              <Button to="/history" variant="secondary" size="lg">
+              <Button to={analysisReportPath} variant="secondary" size="lg">
                 분석 이력 다시보기
               </Button>
             </div>
