@@ -18,7 +18,7 @@ import { getDietGuideRecommendations } from "../api/recommendationApi";
  // 설정 페이지에서 피부 관리 참고 안내 표시 여부를 저장하는 localStorage 키입니다.
 
 const SHOW_CARE_NOTICE_KEY = "skinflow_show_care_notice";
-const RECOMMENDATION_FOCUS_STORAGE_KEY = "skinflow_recommendation_focus";
+const RECOMMENDATION_FLOW_FOCUS_KEY = "skinflow_recommendation_flow_focus";
  // 백엔드 source 코드를 사용자가 이해하기 쉬운 가이드 출처 문구로 바꾸는 표입니다.
 
 const sourceLabelMap = {
@@ -35,23 +35,10 @@ function normalizeRecommendationFocus(value) {
   return value === "pigmentation" || value === "wrinkle" ? value : "";
 }
 
-function readStoredRecommendationFocus() {
+function readFlowRecommendationFocus() {
   if (typeof window === "undefined") return "";
 
-  return normalizeRecommendationFocus(window.localStorage.getItem(RECOMMENDATION_FOCUS_STORAGE_KEY));
-}
-
-function writeStoredRecommendationFocus(focus) {
-  if (typeof window === "undefined") return;
-
-  const safeFocus = normalizeRecommendationFocus(focus);
-
-  if (safeFocus) {
-    window.localStorage.setItem(RECOMMENDATION_FOCUS_STORAGE_KEY, safeFocus);
-    return;
-  }
-
-  window.localStorage.removeItem(RECOMMENDATION_FOCUS_STORAGE_KEY);
+  return normalizeRecommendationFocus(window.sessionStorage.getItem(RECOMMENDATION_FLOW_FOCUS_KEY));
 }
  // 설정 페이지에서 저장한 관리 안내 표시 여부를 읽어옵니다.
 
@@ -302,8 +289,7 @@ function DietGuidePage() {
   const [searchParams] = useSearchParams();
   // focus는 사용자가 직접 고른 관리 기준이고, analysisId는 히스토리에서 선택한 특정 분석 이력입니다.
   // 두 값을 URL로 이어 받아 새로고침하거나 추천 화면으로 돌아가도 같은 기준을 유지합니다.
-  const queryRecommendationFocus = normalizeRecommendationFocus(searchParams.get("focus"));
-  const recommendationFocus = queryRecommendationFocus || readStoredRecommendationFocus();
+  const recommendationFocus = normalizeRecommendationFocus(searchParams.get("focus")) || readFlowRecommendationFocus();
   const analysisId = String(searchParams.get("analysisId") || "").trim();
   // 가이드 목록, 루틴, 체크리스트, 사용자가 체크한 항목, 로딩/에러 상태를 관리합니다.
   const [dietGuide, setDietGuide] = useState({
@@ -317,12 +303,6 @@ function DietGuidePage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [checkedActionIds, setCheckedActionIds] = useState([]);
   const [showCareNotice] = useState(() => readStoredSetting(SHOW_CARE_NOTICE_KEY, true));
-
-  useEffect(() => {
-    if (queryRecommendationFocus) {
-      writeStoredRecommendationFocus(queryRecommendationFocus);
-    }
-  }, [queryRecommendationFocus]);
 
   // 페이지가 열리면 식습관 가이드 API를 호출해 가이드/루틴/체크리스트를 준비합니다.
   useEffect(() => {
@@ -409,7 +389,10 @@ function DietGuidePage() {
     ? `/recommendations?${recommendationQueryString}`
     : "/recommendations";
   const analysisReportSearchParams = new URLSearchParams();
-  if (analysisId) analysisReportSearchParams.set("analysisId", analysisId);
+  if (analysisId) {
+    analysisReportSearchParams.set("analysisId", analysisId);
+    analysisReportSearchParams.set("open", "report");
+  }
   const analysisReportQueryString = analysisReportSearchParams.toString();
   const analysisReportPath = analysisReportQueryString
     ? `/history?${analysisReportQueryString}`

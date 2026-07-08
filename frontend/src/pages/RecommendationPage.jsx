@@ -28,10 +28,10 @@ import {
 const SHOW_CARE_NOTICE_KEY = "skinflow_show_care_notice";
 // 추천 이유 영역을 기본으로 펼칠지 저장하는 localStorage 키입니다.
 const EXPAND_RECOMMENDATION_REASON_KEY = "skinflow_expand_recommendation_reason";
-const RECOMMENDATION_FOCUS_STORAGE_KEY = "skinflow_recommendation_focus";
+const RECOMMENDATION_FLOW_FOCUS_KEY = "skinflow_recommendation_flow_focus";
 const CHATBOT_QUESTION_EVENT = "skinflow:chatbot-question";
 const RECOMMENDATION_FOCUS_OPTIONS = [
-  { value: "", label: "자동 추천" },
+  { value: "", label: "AI 추천" },
   { value: "pigmentation", label: "색소침착" },
   { value: "wrinkle", label: "주름" },
 ];
@@ -53,27 +53,21 @@ function normalizeRecommendationFocus(value) {
   return value === "pigmentation" || value === "wrinkle" ? value : "";
 }
 
-function readStoredRecommendationFocus() {
-  if (typeof window === "undefined") return "";
-
-  return normalizeRecommendationFocus(window.localStorage.getItem(RECOMMENDATION_FOCUS_STORAGE_KEY));
-}
-
-function writeStoredRecommendationFocus(focus) {
+function writeFlowRecommendationFocus(focus) {
   if (typeof window === "undefined") return;
 
   const safeFocus = normalizeRecommendationFocus(focus);
 
   if (safeFocus) {
-    window.localStorage.setItem(RECOMMENDATION_FOCUS_STORAGE_KEY, safeFocus);
+    window.sessionStorage.setItem(RECOMMENDATION_FLOW_FOCUS_KEY, safeFocus);
     return;
   }
 
-  window.localStorage.removeItem(RECOMMENDATION_FOCUS_STORAGE_KEY);
+  window.sessionStorage.removeItem(RECOMMENDATION_FLOW_FOCUS_KEY);
 }
 
 function getRecommendationFocusLabel(focus) {
-  return RECOMMENDATION_FOCUS_OPTIONS.find((option) => option.value === focus)?.label ?? "자동 추천";
+  return RECOMMENDATION_FOCUS_OPTIONS.find((option) => option.value === focus)?.label ?? "AI 추천";
 }
  // API 에러를 사용자가 이해하기 쉬운 문장으로 바꾸는 함수입니다.
 
@@ -218,7 +212,7 @@ function getRecommendationModeLabel(mode) {
   const normalizedMode = normalizeSourceText(mode);
 
   if (normalizedMode === "manual") return "사용자 선택 기준";
-  if (normalizedMode === "auto") return "자동 추천 기준";
+  if (normalizedMode === "auto") return "AI 추천 기준";
 
   return "";
 }
@@ -472,8 +466,8 @@ function RecommendationPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   // focus는 사용자가 고른 색소침착/주름 기준이며, 값이 없으면 백엔드의 자동 추천 흐름을 사용합니다.
   // analysisId는 히스토리에서 선택한 특정 분석 이력을 추천 API까지 이어 주는 값입니다.
-  const queryRecommendationFocus = normalizeRecommendationFocus(searchParams.get("focus"));
-  const recommendationFocus = queryRecommendationFocus || readStoredRecommendationFocus();
+  const urlRecommendationFocus = normalizeRecommendationFocus(searchParams.get("focus"));
+  const [recommendationFocus, setRecommendationFocus] = useState(urlRecommendationFocus);
   const analysisId = String(searchParams.get("analysisId") || "").trim();
   // 성분 추천과 제품 추천은 각각 API 응답, 로딩, 에러, 추천 기준 정보를 따로 관리합니다.
   const [ingredients, setIngredients] = useState([]);
@@ -488,6 +482,13 @@ function RecommendationPage() {
   const [expandRecommendationReason] = useState(() =>
     readStoredSetting(EXPAND_RECOMMENDATION_REASON_KEY, true)
   );
+
+  useEffect(() => {
+    setRecommendationFocus(urlRecommendationFocus);
+    if (!urlRecommendationFocus) {
+      writeFlowRecommendationFocus("");
+    }
+  }, [urlRecommendationFocus]);
 
   // 두 추천 API를 병렬 호출하고, Promise.allSettled로 한쪽 실패 시에도 다른 영역은 계속 보여줍니다.
   const loadRecommendations = useCallback(async () => {
@@ -539,7 +540,8 @@ function RecommendationPage() {
       nextSearchParams.delete("focus");
     }
 
-    writeStoredRecommendationFocus(safeFocus);
+    writeFlowRecommendationFocus(safeFocus);
+    setRecommendationFocus(safeFocus);
     setSearchParams(nextSearchParams);
   }
 
@@ -673,7 +675,10 @@ function RecommendationPage() {
   const dietGuideQueryString = dietGuideSearchParams.toString();
   const dietGuidePath = dietGuideQueryString ? `/diet-guide?${dietGuideQueryString}` : "/diet-guide";
   const analysisReportSearchParams = new URLSearchParams();
-  if (analysisId) analysisReportSearchParams.set("analysisId", analysisId);
+  if (analysisId) {
+    analysisReportSearchParams.set("analysisId", analysisId);
+    analysisReportSearchParams.set("open", "report");
+  }
   const analysisReportQueryString = analysisReportSearchParams.toString();
   const analysisReportPath = analysisReportQueryString
     ? `/history?${analysisReportQueryString}`

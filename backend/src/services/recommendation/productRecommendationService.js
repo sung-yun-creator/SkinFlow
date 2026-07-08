@@ -61,12 +61,88 @@ function getIngredientKey(ingredient) {
     return ingredient?.id ? `id:${ingredient.id}` : `name:${ingredient?.name || ''}`;
 }
 
-function pickProductLinkIngredient(matchedIngredients, usedIngredientKeys) {
+function getIngredientDisplayKey(ingredient) {
+    return String(ingredient?.name || '').trim().toLowerCase();
+}
+
+function pickProductLinkIngredient(matchedIngredients, usedIngredientKeys = new Set()) {
     const sortedIngredients = sortMatchedIngredientsByProductFit(matchedIngredients);
 
     return sortedIngredients.find((ingredient) => !usedIngredientKeys.has(getIngredientKey(ingredient)))
         || sortedIngredients[0]
         || null;
+}
+
+function findMatchedIngredient(product, recommendation) {
+    return product.matchedIngredients.find((ingredient) => (
+        recommendation.id
+            ? ingredient.id === recommendation.id
+            : ingredient.name === recommendation.name
+    )) || null;
+}
+
+function sortProductCandidatesForIngredient(candidates) {
+    return [...candidates].sort((left, right) => (
+        (right.selectedIngredient.productIngredientRank || 0) - (left.selectedIngredient.productIngredientRank || 0)
+        || right.selectedIngredient.match - left.selectedIngredient.match
+        || (left.selectedIngredient.priority || 999) - (right.selectedIngredient.priority || 999)
+        || left.id - right.id
+    ));
+}
+
+function selectProductsByRecommendedIngredient(products, ingredientRecommendations, limit = 3) {
+    const selectedProducts = [];
+    const usedProductIds = new Set();
+    const usedIngredientNames = new Set();
+
+    for (const recommendation of ingredientRecommendations) {
+        if (selectedProducts.length >= limit) {
+            break;
+        }
+
+        const ingredientDisplayKey = getIngredientDisplayKey(recommendation);
+
+        if (ingredientDisplayKey && usedIngredientNames.has(ingredientDisplayKey)) {
+            continue;
+        }
+
+        const candidates = products
+            .filter((product) => !usedProductIds.has(product.id))
+            .map((product) => {
+                const selectedIngredient = findMatchedIngredient(product, recommendation);
+
+                return selectedIngredient
+                    ? { ...product, selectedIngredient }
+                    : null;
+            })
+            .filter(Boolean);
+        const selectedProduct = sortProductCandidatesForIngredient(candidates)[0];
+
+        if (!selectedProduct) {
+            continue;
+        }
+
+        usedProductIds.add(selectedProduct.id);
+        if (ingredientDisplayKey) {
+            usedIngredientNames.add(ingredientDisplayKey);
+        }
+        selectedProducts.push({
+            ...selectedProduct,
+            match: selectedProduct.selectedIngredient.match,
+            matchedIngredients: [selectedProduct.selectedIngredient],
+            linkIngredients: [selectedProduct.selectedIngredient],
+            card: {
+                ...selectedProduct.card,
+                match: selectedProduct.selectedIngredient.match,
+                matchedIngredients: [toPublicMatchedIngredient(selectedProduct.selectedIngredient)],
+            },
+        });
+    }
+
+    return selectedProducts.map(({ selectedIngredient, ...product }, index) => ({
+        ...product,
+        rank: index + 1,
+    }));
 }
 
 function toPublicMatchedIngredient(ingredient) {
@@ -81,6 +157,12 @@ function toPublicMatchedIngredient(ingredient) {
         tags: ingredient.tags,
         referenceBasis: ingredient.referenceBasis || null,
     };
+}
+
+function getProductDisplayMatch(product, displayedMatchedIngredient) {
+    return toNumber(displayedMatchedIngredient?.match)
+        ?? toNumber(product.match)
+        ?? 0;
 }
 
 function buildProductRecommendationReason(product, displayedMatchedIngredient) {
@@ -135,9 +217,11 @@ function applyProductSearchUrls(products) {
         const { linkIngredients, ...publicProduct } = product;
         const displayedMatchedIngredient = toPublicMatchedIngredient(linkIngredient);
         const displayedMatchedIngredients = displayedMatchedIngredient ? [displayedMatchedIngredient] : [];
+        const displayMatch = getProductDisplayMatch(product, displayedMatchedIngredient);
 
         return {
             ...publicProduct,
+            match: displayMatch,
             productUrl,
             productSearchUrl,
             productLinkType,
@@ -148,6 +232,7 @@ function applyProductSearchUrls(products) {
             referenceBasis: buildProductReferenceBasis(product, displayedMatchedIngredient, productLinkType),
             card: {
                 ...product.card,
+                match: displayMatch,
                 productUrl,
                 productSearchUrl,
                 productLinkType,
@@ -309,14 +394,9 @@ function buildProductRecommendations(productRows, ingredientRecommendations) {
             };
         })
         .filter(Boolean)
-        .sort((left, right) => right.match - left.match || left.id - right.id)
-        .slice(0, 3)
-        .map((product, index) => ({
-            ...product,
-            rank: index + 1,
-        }));
+        .sort((left, right) => right.match - left.match || left.id - right.id);
 
-    return applyProductSearchUrls(products);
+    return applyProductSearchUrls(selectProductsByRecommendedIngredient(products, ingredientRecommendations));
 }
 
 async function buildProductRecommendationResult(ingredientResult, options = {}) {
@@ -335,12 +415,17 @@ async function buildProductRecommendationResult(ingredientResult, options = {}) 
         }
     }
 
-    if (products.length === 0) {
-        const productRows = await recommendationRepository.findActiveProductsWithIngredients();
-        productSource = productRows.length > 0 ? 'database' : 'empty_database';
-        products = buildProductRecommendations(productRows, ingredientResult.ingredients);
+    const productRows = await recommendationRepository.findActiveProductsWithIngredients();
+    const rebuiltProducts = buildProductRecommendations(productRows, ingredientResult.ingredients);
 
-        if (analysisId && products.length > 0 && !isManualFocus) {
+    if (rebuiltProducts.length > 0) {
+        products = rebuiltProducts;
+        productSource = productSource === 'stored' ? 'database_refreshed' : 'database';
+    }
+
+    if (products.length === 0) {
+        productSource = productRows.length > 0 ? productSource : 'empty_database';
+    } else if (analysisId && !isManualFocus && productSource === 'database') {
             const storedProductRows = await recommendationRepository.createProductRecommendationsForAnalysis(
                 analysisId,
                 products,
@@ -350,7 +435,6 @@ async function buildProductRecommendationResult(ingredientResult, options = {}) 
                 productSource = 'created';
                 products = buildStoredProductRecommendations(storedProductRows, ingredientResult.ingredients);
             }
-        }
     }
 
     return {

@@ -128,6 +128,19 @@ function getScoreGradeMeta(score, status) {
 
   return gradeMap[label] || gradeMap.관리필요;
 }
+
+function getScoreGradeColorMeta(scoreGradeLabel) {
+  const grade = String(scoreGradeLabel || "").trim().match(/^([A-E])등급$/i)?.[1]?.toUpperCase();
+  const gradeColorMap = {
+    A: { color: "#167D7F", bg: "rgba(22, 125, 127, 0.12)" },
+    B: { color: "#0F766E", bg: "rgba(20, 184, 166, 0.13)" },
+    C: { color: "#D97706", bg: "rgba(245, 158, 11, 0.15)" },
+    D: { color: "#EA580C", bg: "rgba(249, 115, 22, 0.14)" },
+    E: { color: "#E11D48", bg: "rgba(244, 63, 94, 0.13)" },
+  };
+
+  return gradeColorMap[grade] || { color: "#475569", bg: "rgba(100, 116, 139, 0.12)" };
+}
  // 점수 값을 0~100 사이의 숫자로 안전하게 변환합니다.
 
 function toScore(value) {
@@ -169,6 +182,9 @@ function buildMetricCards(analysisResult) {
       // scoreGrade는 A~E 점수 보조 정보이며 아래 gradeMeta의 상태 라벨과 별도로 유지합니다.
       scoreGrade: getScoreGradeLabel(analysisResult.scoreGrade ?? analysisResult.score_grade),
       gradeMeta: getScoreGradeMeta(totalScore, analysisResult.grade?.name),
+      scoreGradeMeta: getScoreGradeColorMeta(
+        getScoreGradeLabel(analysisResult.scoreGrade ?? analysisResult.score_grade)
+      ),
       color: "#167D7F",
     });
   }
@@ -200,6 +216,7 @@ function buildMetricCards(analysisResult) {
             status: metricStatus,
             scoreGrade: getScoreGradeLabel(metric.scoreGrade ?? metric.score_grade),
             gradeMeta: getScoreGradeMeta(metricScore, metricStatus),
+            scoreGradeMeta: getScoreGradeColorMeta(getScoreGradeLabel(metric.scoreGrade ?? metric.score_grade)),
             color: getMetricColor(metricCode, index),
           };
         })
@@ -302,8 +319,8 @@ const nextCards = [
   },
   {
     icon: Sparkles,
-    title: "기능성 성분 추천",
-    description: "색소침착·주름 분석 결과를 기준으로 관리에 참고할 성분을 연결합니다.",
+    title: "성분 및 제품 추천",
+    description: "색소침착·주름 분석 결과를 기준으로 관리에 참고할 성분과 제품을 연결합니다.",
     to: "/recommendations",
     badge: "추천",
   },
@@ -775,15 +792,28 @@ function AnalysisResultPage() {
 
           .sf-result-score-status {
             display: grid;
-            gap: 4px;
+            gap: 6px;
             min-width: 0;
           }
 
-          .sf-result-score-status span {
+          .sf-result-score-value {
             color: #64748b;
-            font-size: 11px;
+            font-size: 14px;
             font-weight: 900;
             letter-spacing: -0.02em;
+          }
+
+          .sf-result-score-grade {
+            width: fit-content;
+            max-width: 100%;
+            padding: 5px 9px;
+            border-radius: 999px;
+            color: var(--score-grade-color);
+            background: var(--score-grade-bg);
+            font-size: 13px;
+            font-weight: 950;
+            letter-spacing: -0.03em;
+            white-space: nowrap;
           }
 
           .sf-result-score-status strong {
@@ -1496,6 +1526,8 @@ function AnalysisResultPage() {
                       "--grade-color": metric.gradeMeta.color,
                       "--grade-bg": metric.gradeMeta.bg,
                       "--grade-bar-bg": metric.gradeMeta.barBg,
+                      "--score-grade-color": metric.scoreGradeMeta.color,
+                      "--score-grade-bg": metric.scoreGradeMeta.bg,
                     }}
                   >
                     <div className="sf-result-score-main">
@@ -1506,9 +1538,10 @@ function AnalysisResultPage() {
                         <strong>{metric.value}</strong>
                       </div>
                       <div className="sf-result-score-status">
-                        <span>
-                          {metric.value}점{metric.scoreGrade ? ` · ${metric.scoreGrade}` : ""}
-                        </span>
+                        <span className="sf-result-score-value">{metric.value}점</span>
+                        {metric.scoreGrade ? (
+                          <span className="sf-result-score-grade">{metric.scoreGrade}</span>
+                        ) : null}
                         <strong>{metric.gradeMeta.label}</strong>
                       </div>
                     </div>

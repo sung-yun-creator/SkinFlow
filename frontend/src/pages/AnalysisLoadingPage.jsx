@@ -2,8 +2,8 @@
 // 사용자가 이미지를 보낸 뒤 분석 진행 상태를 확인하는 "분석 진행 화면"입니다.
 // 이 화면은 실제 분석을 새로 수행하기보다, 촬영 화면에서 전달받은 ROI/분석 응답을 사용자에게 이해하기 쉽게 보여줍니다.
 // 비전공자 기준으로는 "분석 요청 후 현재 어디까지 처리됐는지 보여주는 중간 안내 페이지"라고 보면 됩니다.
-import { useMemo } from "react";
-import { useLocation } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   BrainCircuit,
@@ -20,6 +20,11 @@ import Card from "../components/common/Card";
 // 촬영 화면에서 저장해 둔 최신 분석 응답을 꺼내기 위한 localStorage key입니다.
 // 사용자가 새로고침하거나 location.state가 사라져도 진행 상태를 어느 정도 복원하기 위해 사용합니다.
 const ANALYSIS_RESULT_KEY = "skinflow_latest_analysis_result";
+const COMPLETED_PROGRESS_MIDPOINT = 82;
+const COMPLETED_PROGRESS_FAST_MS = 1300;
+const COMPLETED_PROGRESS_SLOW_MS = 2300;
+const COMPLETED_PROGRESS_DURATION_MS = COMPLETED_PROGRESS_FAST_MS + COMPLETED_PROGRESS_SLOW_MS;
+const RESULT_NAVIGATION_DELAY_MS = 400;
 
 // 진행 화면은 location.state가 사라진 새로고침 상황도 고려합니다.
 // 촬영 화면에서 저장한 최신 분석 응답을 읽어 현재 상태 카드를 복원합니다.
@@ -164,6 +169,7 @@ function AnalysisLoadingPage() {
   // location.state는 이전 화면에서 navigate로 넘겨준 값입니다.
   // 새로고침하면 사라질 수 있으므로 아래 storedAnalysis 백업값도 함께 사용합니다.
   const location = useLocation();
+  const navigate = useNavigate();
   const analysisInput = location.state?.analysisInput || {};
   const storedAnalysis = useMemo(() => readLatestAnalysisResult(), []);
 
@@ -197,11 +203,59 @@ function AnalysisLoadingPage() {
     roiStatus.isReady ? 45 : 20,
     analysisStatus.progress,
   );
+  const [displayProgressValue, setDisplayProgressValue] = useState(() =>
+    analysisStatus.isCompleted ? 0 : progressValue
+  );
+
+  useEffect(() => {
+    if (!analysisStatus.isCompleted) {
+      setDisplayProgressValue(progressValue);
+      return undefined;
+    }
+
+    let animationFrameId;
+    const startedAt = window.performance.now();
+    setDisplayProgressValue(0);
+
+    function animateProgress(now) {
+      const elapsed = now - startedAt;
+      const fastRatio = Math.min(elapsed / COMPLETED_PROGRESS_FAST_MS, 1);
+      const slowRatio = Math.min(
+        Math.max(elapsed - COMPLETED_PROGRESS_FAST_MS, 0) / COMPLETED_PROGRESS_SLOW_MS,
+        1
+      );
+      const nextProgress =
+        fastRatio < 1
+          ? COMPLETED_PROGRESS_MIDPOINT * (1 - Math.pow(1 - fastRatio, 3))
+          : COMPLETED_PROGRESS_MIDPOINT +
+            (100 - COMPLETED_PROGRESS_MIDPOINT) * (1 - Math.pow(1 - slowRatio, 2));
+
+      setDisplayProgressValue(Math.round(nextProgress));
+
+      if (elapsed < COMPLETED_PROGRESS_DURATION_MS) {
+        animationFrameId = window.requestAnimationFrame(animateProgress);
+      }
+    }
+
+    animationFrameId = window.requestAnimationFrame(animateProgress);
+    const navigationTimerId = window.setTimeout(() => {
+      navigate("/analysis/result");
+    }, COMPLETED_PROGRESS_DURATION_MS + RESULT_NAVIGATION_DELAY_MS);
+
+    return () => {
+      window.cancelAnimationFrame(animationFrameId);
+      window.clearTimeout(navigationTimerId);
+    };
+  }, [analysisStatus.isCompleted, navigate, progressValue]);
+
   // 진행률 원형 카드와 상단 안내 문구에 사용할 표시값입니다.
   // 완료/대기/확인 필요 상태에 따라 버튼과 문구가 달라집니다.
   const progressText = analysisStatus.description;
+  const isPreparingResult = analysisStatus.isCompleted && displayProgressValue < 100;
   const progressCenterLabel = analysisStatus.isCompleted
-    ? "완료"
+    ? isPreparingResult
+      ? "정리 중"
+      : "완료"
     : analysisStatus.isPending
       ? "대기"
       : "확인 중";
@@ -211,10 +265,28 @@ function AnalysisLoadingPage() {
       ? "진행 중"
       : "확인 필요";
   const resultNotice = analysisStatus.isCompleted
-    ? "분석이 완료되었습니다.\n'분석 결과 보기' 버튼을 클릭해 주세요."
+    ? "분석 결과를 정리하고 있습니다.\n잠시 후 결과 화면으로 자동 이동합니다."
     : analysisStatus.isPending
       ? "AI 모델 분석 결과를 기다리고 있습니다.\n잠시 후 다시 확인해 주세요."
       : "분석 요청 상태를 확인하고 있습니다.\n필요하면 다른 이미지로 다시 분석할 수 있습니다.";
+
+  function getAnimatedStepStatus(stepIndex, fallbackStatus) {
+    if (!analysisStatus.isCompleted) {
+      return fallbackStatus;
+    }
+
+    if (stepIndex === 0) {
+      return displayProgressValue < 22 ? "active" : "done";
+    }
+
+    if (stepIndex === 1) {
+      if (displayProgressValue < 22) return "waiting";
+      return displayProgressValue < 58 ? "active" : "done";
+    }
+
+    if (displayProgressValue < 58) return "waiting";
+    return displayProgressValue < 100 ? "active" : "done";
+  }
 
   // 오른쪽 요약 카드에 표시할 항목 목록입니다.
   // 분석 항목, 입력 방식, 파일명, ROI 상태처럼 사용자가 현재 요청을 확인할 수 있는 정보를 모읍니다.
@@ -249,7 +321,7 @@ function AnalysisLoadingPage() {
   // 각 단계의 status 값(done/active/waiting)에 따라 아이콘과 문구가 달라집니다.
   const analysisSteps = [
     {
-      status: "done",
+      status: getAnimatedStepStatus(0, "done"),
       icon: Image,
       title: "이미지 입력 확인",
       description:
@@ -258,13 +330,13 @@ function AnalysisLoadingPage() {
           : "분석에 사용할 얼굴 이미지 입력 방식을 확인했습니다.",
     },
     {
-      status: roiStatus.isReady ? "done" : "active",
+      status: getAnimatedStepStatus(1, roiStatus.isReady ? "done" : "active"),
       icon: ScanFace,
       title: "얼굴 영역 확인",
       description: roiStatus.description,
     },
     {
-      status: analysisStatus.stepStatus,
+      status: getAnimatedStepStatus(2, analysisStatus.stepStatus),
       icon: BrainCircuit,
       title: analysisStatus.label,
       description: analysisStatus.description,
@@ -679,21 +751,21 @@ function AnalysisLoadingPage() {
           {/* 원형 진행률 카드입니다.
               사용자가 분석이 멈춘 것이 아니라 처리 중/대기 중임을 바로 알 수 있게 합니다. */}
           <div className="sf-progress-card">
-            <div className="sf-progress-ring-wrap" aria-label={`현재 진행률 ${progressValue}%`}>
+            <div className="sf-progress-ring-wrap" aria-label={`현재 진행률 ${displayProgressValue}%`}>
               <div
                 className="sf-progress-ring"
                 style={{
                   background: `
                     radial-gradient(circle, #ffffff 57%, transparent 58%),
-                    conic-gradient(#167d7f 0 ${progressValue}%, #e2e8f0 ${progressValue}% 100%)
+                    conic-gradient(#167d7f 0 ${displayProgressValue}%, #e2e8f0 ${displayProgressValue}% 100%)
                   `,
                 }}
               />
               <div className="sf-progress-center">
-                {analysisStatus.isCompleted ? (
-                  <CheckCircle2 size={28} />
-                ) : (
+                {isPreparingResult || !analysisStatus.isCompleted ? (
                   <LoaderCircle className="sf-loading-spin" size={28} />
+                ) : (
+                  <CheckCircle2 size={28} />
                 )}
                 <span>{progressCenterLabel}</span>
               </div>
@@ -702,11 +774,11 @@ function AnalysisLoadingPage() {
             <div className="sf-progress-content">
               <div className="sf-progress-content-top">
                 <span>현재 진행 상태</span>
-                <strong>{progressValue}%</strong>
+                <strong>{displayProgressValue}%</strong>
               </div>
 
               <div className="sf-progress-bar">
-                <span style={{ width: `${progressValue}%` }} />
+                <span style={{ width: `${displayProgressValue}%` }} />
               </div>
 
               <p>{progressText}</p>
@@ -715,10 +787,10 @@ function AnalysisLoadingPage() {
 
           <div className="sf-result-notice">
             <span className="sf-icon-tile" aria-hidden="true">
-              {analysisStatus.isCompleted ? (
-                <CheckCircle2 size={20} />
-              ) : (
+              {isPreparingResult || !analysisStatus.isCompleted ? (
                 <LoaderCircle className="sf-loading-spin" size={20} />
+              ) : (
+                <CheckCircle2 size={20} />
               )}
             </span>
             <strong>{resultNotice}</strong>
@@ -726,7 +798,11 @@ function AnalysisLoadingPage() {
 
           {/* 분석 상태에 따라 결과 보기, 새 이미지로 다시 분석하기 같은 다음 행동 버튼을 보여줍니다. */}
           <div className="sf-loading-actions">
-            {analysisStatus.isCompleted ? (
+            {isPreparingResult ? (
+              <Button size="lg" disabled>
+                결과 정리 중 <LoaderCircle className="sf-loading-spin" size={18} />
+              </Button>
+            ) : analysisStatus.isCompleted ? (
               <Button to="/analysis/result" size="lg">
                 분석 결과 보기 <ArrowRight size={18} />
               </Button>
@@ -735,7 +811,11 @@ function AnalysisLoadingPage() {
                 다른 이미지로 다시 분석 <RefreshCw size={18} />
               </Button>
             )}
-            {analysisStatus.isCompleted ? (
+            {isPreparingResult ? (
+              <Button to="/analysis/capture" variant="secondary" size="lg">
+                새 분석 준비
+              </Button>
+            ) : analysisStatus.isCompleted ? (
               <Button to="/history" variant="secondary" size="lg">
                 분석 이력 확인
               </Button>

@@ -642,6 +642,7 @@ function filterHistoryRecords(records, keyword) {
 function HistoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedHistoryAnalysisId = String(searchParams.get("analysisId") || "").trim();
+  const requestedHistoryOpenTarget = String(searchParams.get("open") || "").trim();
   // 이력 목록, 그래프 데이터, 상세 선택 상태, LLM 리포트 상태, 검색어, 로딩/에러 상태를 나눠서 관리합니다.
   const [historyData, setHistoryData] = useState(defaultHistoryData);
   const [scoreTrendData, setScoreTrendData] = useState(defaultScoreTrendData);
@@ -971,13 +972,15 @@ function HistoryPage() {
       return;
     }
 
-    if (autoOpenedAnalysisIdRef.current === requestedHistoryAnalysisId) {
+    const autoOpenKey = `${requestedHistoryAnalysisId}:${requestedHistoryOpenTarget || "default"}`;
+
+    if (autoOpenedAnalysisIdRef.current === autoOpenKey) {
       return;
     }
 
-    autoOpenedAnalysisIdRef.current = requestedHistoryAnalysisId;
+    autoOpenedAnalysisIdRef.current = autoOpenKey;
     handleDetailClick(requestedHistoryAnalysisId, null);
-  }, [requestedHistoryAnalysisId]);
+  }, [requestedHistoryAnalysisId, requestedHistoryOpenTarget]);
 
   function getHistoryDetailMetricLabel(metric) {
     return (
@@ -1085,6 +1088,7 @@ function HistoryPage() {
     setSearchParams((currentParams) => {
       const nextParams = new URLSearchParams(currentParams);
       nextParams.delete("analysisId");
+      nextParams.delete("open");
       return nextParams;
     }, { replace: true });
 
@@ -3203,6 +3207,21 @@ function HistoryPage() {
           display: flex;
           align-items: center;
           gap: 8px;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+        }
+
+        .sf-detail-header-links {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .sf-detail-header-links a,
+        .sf-detail-header-links button {
+          min-height: 36px;
+          border-radius: 999px;
+          font-weight: 950;
         }
 
         .sf-history-detail-modal-header .sf-detail-close-button {
@@ -3266,8 +3285,26 @@ function HistoryPage() {
 
           .sf-history-detail-modal-header {
             align-items: flex-start;
+            flex-wrap: wrap;
             gap: 12px;
             padding: 16px;
+          }
+
+          .sf-history-detail-modal-header .sf-detail-header-actions {
+            width: 100%;
+            max-width: 100%;
+          }
+
+          .sf-detail-header-links {
+            width: 100%;
+            order: 2;
+          }
+
+          .sf-detail-header-links a,
+          .sf-detail-header-links button {
+            flex: 1 1 0;
+            min-width: 0;
+            padding-inline: 10px;
           }
 
           .sf-history-detail-modal-title h2 {
@@ -3732,6 +3769,16 @@ function HistoryPage() {
                   </p>
                 </div>
                 <div className="sf-detail-header-actions">
+                  {visibleSelectedDetail && (
+                    <div className="sf-detail-header-links" aria-label="상세 리포트 연결 메뉴">
+                      <Button to={selectedRecommendationPath} variant="secondary" size="sm">
+                        맞춤 추천 보기
+                      </Button>
+                      <Button to={selectedDietGuidePath} variant="secondary" size="sm">
+                        식습관 가이드 보기
+                      </Button>
+                    </div>
+                  )}
                   {selectedModalRecord && (
                     <span className="sf-status-badge">
                       {getStatusLabel(getRecordStatus(selectedModalRecord))}
@@ -3886,14 +3933,6 @@ function HistoryPage() {
                     </div>
                   </div>
 
-                  <div className="sf-detail-actions">
-                    <Button to={selectedRecommendationPath} variant="secondary" size="sm">
-                      맞춤 추천 보기
-                    </Button>
-                    <Button to={selectedDietGuidePath} variant="secondary" size="sm">
-                      식습관 가이드 보기
-                    </Button>
-                  </div>
                 </div>
 
                 <div className="sf-llm-report-card">
